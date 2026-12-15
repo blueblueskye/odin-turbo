@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Odin Turbo</string>
+    <string name="a11y_description">Catches the Odin 3 back buttons M1 and M2 to run turbo and macros, and follows the app in front to switch game profiles. Other keys pass through untouched.</string>
+</resources>

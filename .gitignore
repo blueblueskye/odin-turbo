@@ -1,0 +1,25 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+
+# Downloads
+downloads/
+
+# Release output and signing keys (never commit these)
+dist/
+*.jks
+*.keystore
+
+# Local notes and device address
+PROGRESS.md
+scripts/device.txt

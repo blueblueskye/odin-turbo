@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: { label: Odin Turbo version, description: Bottom of the Settings screen, placeholder: 0.2.0 }
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: Device and firmware, placeholder: "AYN Odin 3, Android 15, build number" }
+    validations: { required: true }
+  - type: input
+    id: game
+    attributes: { label: Game or emulator, description: If the problem is in one app only }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: What you did, what you expected, what you saw instead }
+    validations: { required: true }
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: The chip on Home says "Shizuku connected"
+        - label: M1/M2 are set to Default in Odin Settings
+        - label: I tried the button on the app's Test screen
