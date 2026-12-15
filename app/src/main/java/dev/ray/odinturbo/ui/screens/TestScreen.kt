@@ -106,13 +106,15 @@ fun TestScreen(onLeave: () -> Unit) {
                 BrutalCard(Modifier.fillMaxWidth(), fill = Brutal.Orange) {
                     SectionTitle("Injected presses / s")
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$sentPerSec", style = BrutalType.Display.copy(fontSize = 60.sp, lineHeight = 60.sp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("sent", style = BrutalType.Heading, modifier = Modifier.padding(bottom = 8.dp))
-                        Spacer(Modifier.width(18.dp))
-                        Text("$arrivedPerSec", style = BrutalType.Display.copy(fontSize = 60.sp, lineHeight = 60.sp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("arrived", style = BrutalType.Heading, modifier = Modifier.padding(bottom = 8.dp))
+                        // Sized so two-digit counts and both words fit on one line.
+                        val number = BrutalType.Display.copy(fontSize = 44.sp, lineHeight = 60.sp)
+                        Text("$sentPerSec", style = number, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        Text("sent", style = BrutalType.Label, maxLines = 1, modifier = Modifier.padding(bottom = 14.dp))
+                        Grow()
+                        Text("$arrivedPerSec", style = number, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        Text("arrived", style = BrutalType.Label, maxLines = 1, modifier = Modifier.padding(bottom = 14.dp))
                     }
                     Text("“arrived” = injected key-downs this screen received", style = BrutalType.Small.copy(color = Brutal.Ink))
                 }

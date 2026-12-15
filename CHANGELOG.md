@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Home: the Edit macro button keeps its full height while the red bar shows
+- Test screen: "arrived" no longer breaks over three lines at ten or more presses per second
+
 ## 0.2.0
 
 First public release.

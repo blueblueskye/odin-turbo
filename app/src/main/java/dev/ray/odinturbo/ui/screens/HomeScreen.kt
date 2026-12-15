@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -153,19 +154,22 @@ private fun ColumnScope.TurboCardBody(slot: Slot, cfg: SlotConfig, nav: Nav) {
 @Composable
 private fun ColumnScope.MacroCardBody(slot: Slot, cfg: SlotConfig, nav: Nav) {
     val m = cfg.macro
-    Column {
-        Text(m.name, style = BrutalType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(10.dp))
-        ArrowChips(m.acts.map { it.label }, Brutal.Cyan)
-        Spacer(Modifier.height(10.dp))
-        val modeText = when (m.mode) {
-            MacroMode.ONCE -> "plays once per press"
-            MacroMode.LOOP_WHILE_HELD -> "loops while held"
-            MacroMode.TAP_TOGGLE -> "tap to loop, tap to stop"
+    // Weighted, so the button below always gets its full height first.
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val lines = if (maxHeight < 135.dp) 1 else 2 // less room while the red bar shows
+        Column {
+            Text(m.name, style = BrutalType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            ArrowChips(m.acts.map { it.label }, Brutal.Cyan, maxLines = lines)
+            Spacer(Modifier.height(10.dp))
+            val modeText = when (m.mode) {
+                MacroMode.ONCE -> "plays once per press"
+                MacroMode.LOOP_WHILE_HELD -> "loops while held"
+                MacroMode.TAP_TOGGLE -> "tap to loop, tap to stop"
+            }
+            Text("${m.acts.size} actions · ${m.totalMs} ms · $modeText", style = BrutalType.Body)
         }
-        Text("${m.acts.size} actions · ${m.totalMs} ms · $modeText", style = BrutalType.Body)
     }
-    Spacer(Modifier.weight(1f))
     BrutalButton("Edit macro →", { nav.go(Route.Macro(slot)) }, fill = Brutal.Yellow, modifier = Modifier.fillMaxWidth())
 }
 
