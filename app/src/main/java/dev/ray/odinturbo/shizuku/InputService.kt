@@ -9,6 +9,8 @@ import dev.ray.odinturbo.BuildConfig
 import dev.ray.odinturbo.IInputService
 import dev.ray.odinturbo.IRawListener
 import dev.ray.odinturbo.IVolumeListener
+import dev.ray.odinturbo.model.Btn
+import dev.ray.odinturbo.model.VolumeKeys
 import dev.ray.odinturbo.service.TurboAccessibilityService
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -175,10 +177,10 @@ class InputService() : IInputService.Stub() {
     @Volatile private var volumeWatcher: VolumeComboWatcher? = null
 
     @Synchronized
-    override fun watchVolumeCombo(deviceName: String, listener: IVolumeListener?) {
+    override fun watchVolumeCombo(deviceName: String, hold: String, up: String, down: String, listener: IVolumeListener?) {
         volumeWatcher?.stop()
         volumeWatcher = listener?.let { l ->
-            VolumeComboWatcher({ findEventNode(deviceName) }, l).also { it.start() }
+            VolumeComboWatcher({ findEventNode(deviceName) }, VolumeKeys(Btn.valueOf(hold), Btn.valueOf(up), Btn.valueOf(down)), l).also { it.start() }
         }
     }
 

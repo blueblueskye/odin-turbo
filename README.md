@@ -17,7 +17,7 @@
 - **Turbo:** repeats any button 5 to 30 times per second, while held or switched on with a tap.
 - **Macros:** record them from the controller or build them by hand, with exact timing. Buttons, D-pad and sticks.
 - **Profiles:** different settings per game, switched automatically.
-- **Volume shortcut:** hold **R1**, then D-pad up or down.
+- **Volume shortcut:** hold **R1**, then D-pad up or down. You can choose other buttons in Settings.
 - **Works with the gamepad:** you don't need the touch screen to use the app.
 
 | Macro editor | Turbo setup |
@@ -81,7 +81,7 @@ Example: hold right, flick the right stick, let go of right → `→ Down`, `R�
 | M1/M2 still act as another button | Set them to **Default** in Odin Settings. |
 | Android says the accessibility setting is restricted | *App info* of Odin Turbo → **⋮** → *Allow restricted settings*, then try again. |
 | It works in the app but not in one game | Keep *Send as the real controller* on in Settings, and check which controller the emulator uses. |
-| The volume shortcut gets in the way | Turn it off in Settings. The game still receives R1 and the D-pad. |
+| The volume shortcut gets in the way | Choose other buttons or turn it off in Settings. The game still receives the buttons you press. |
 
 The **Test** screen shows every button press that arrives, which helps to find the cause.
 

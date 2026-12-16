@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Volume shortcut: choose which button to hold and which buttons turn the volume up and down
+
 ## 0.2.1
 
 - Home: the Edit macro button keeps its full height while the red bar shows

@@ -16,30 +16,47 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.ray.odinturbo.BuildConfig
 import dev.ray.odinturbo.engine.Engine
 import dev.ray.odinturbo.engine.Injector
 import dev.ray.odinturbo.model.AppConfig
+import dev.ray.odinturbo.model.Btn
 import dev.ray.odinturbo.model.ConfigStore
+import dev.ray.odinturbo.model.VolumeKeys
 import dev.ray.odinturbo.shizuku.ShizukuBridge
 import dev.ray.odinturbo.ui.Status
 import dev.ray.odinturbo.ui.UiFlags
 import dev.ray.odinturbo.ui.theme.Brutal
 import dev.ray.odinturbo.ui.theme.BrutalButton
 import dev.ray.odinturbo.ui.theme.BrutalCard
+import dev.ray.odinturbo.ui.theme.BrutalChip
 import dev.ray.odinturbo.ui.theme.BrutalSwitch
 import dev.ray.odinturbo.ui.theme.BrutalType
+import dev.ray.odinturbo.ui.theme.ButtonGlyph
+import dev.ray.odinturbo.ui.theme.Grow
 import dev.ray.odinturbo.ui.theme.SectionTitle
+import dev.ray.odinturbo.ui.theme.Segmented
+import dev.ray.odinturbo.ui.theme.gamepadEntry
 
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
     val cfg by ConfigStore.config.collectAsState()
     val health = rememberHealth()
+    var editVolumeKeys by remember { mutableStateOf(false) }
+
+    if (editVolumeKeys) {
+        VolumeKeysDialog(cfg.volumeKeys, { editVolumeKeys = false }) { keys -> ConfigStore.update { it.copy(volumeKeys = keys) } }
+    }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
         Text("Settings", style = BrutalType.Title)
@@ -51,8 +68,12 @@ fun SettingsScreen() {
                     Toggle("Service on", "Master switch for M1/M2 and the volume shortcut", cfg.masterEnabled) { on ->
                         if (!on) Engine.stopAll(); ConfigStore.update { it.copy(masterEnabled = on) }
                     }
-                    Toggle("Volume shortcut", "Hold R1, then D-pad ↑ / ↓. The game still sees these buttons", cfg.volumeCombo) { on ->
+                    Toggle("Volume shortcut", "Hold ${cfg.volumeKeys.hold.label}, then ${cfg.volumeKeys.up.label} / ${cfg.volumeKeys.down.label}. The game still sees these buttons", cfg.volumeCombo) { on ->
                         ConfigStore.update { it.copy(volumeCombo = on) }
+                    }
+                    if (cfg.volumeCombo) {
+                        BrutalButton("Change volume buttons", { editVolumeKeys = true }, fill = Brutal.Card, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
                     }
                     Toggle("Auto-switch profiles", "Follow the app in front", cfg.autoSwitch) { on -> ConfigStore.update { it.copy(autoSwitch = on) } }
                 }
@@ -106,6 +127,59 @@ fun SettingsScreen() {
                     Spacer(Modifier.height(8.dp))
                     Text("Odin Turbo ${BuildConfig.VERSION_NAME}", style = BrutalType.Small)
                 }
+            }
+        }
+    }
+}
+
+private enum class VolumePart { HOLD, UP, DOWN }
+
+/** Picks the three buttons of the volume shortcut. Every tap is saved at once. */
+@Composable
+private fun VolumeKeysDialog(keys: VolumeKeys, onDismiss: () -> Unit, onChange: (VolumeKeys) -> Unit) {
+    var part by remember { mutableStateOf(VolumePart.HOLD) }
+    val selected = when (part) {
+        VolumePart.HOLD -> keys.hold
+        VolumePart.UP -> keys.up
+        VolumePart.DOWN -> keys.down
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BrutalCard(Modifier.width(560.dp).gamepadEntry(), contentPadding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume buttons", style = BrutalType.Title)
+                Spacer(Modifier.width(12.dp))
+                BrutalChip(keys.label, fill = Brutal.Orange)
+            }
+            Spacer(Modifier.height(10.dp))
+            Segmented(
+                listOf(
+                    VolumePart.HOLD to "Hold: ${keys.hold.label}",
+                    VolumePart.UP to "Louder: ${keys.up.label}",
+                    VolumePart.DOWN to "Quieter: ${keys.down.label}",
+                ),
+                part, { part = it },
+            )
+            Spacer(Modifier.height(12.dp))
+            VolumeKeys.choices.chunked(8).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { b ->
+                        ButtonGlyph(b.label, b == selected, size = 48.dp, round = b.ordinal <= Btn.Y.ordinal, onClick = {
+                            onChange(when (part) {
+                                VolumePart.HOLD -> keys.withHold(b)
+                                VolumePart.UP -> keys.withUp(b)
+                                VolumePart.DOWN -> keys.withDown(b)
+                            })
+                        })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Text("Hold ${keys.hold.label} first, then press ${keys.up.label} or ${keys.down.label}. A button that is already used swaps places.", style = BrutalType.Small)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrutalButton("Back to ${VolumeKeys().label}", { onChange(VolumeKeys()) }, fill = Brutal.Card, enabled = keys != VolumeKeys())
+                Grow()
+                BrutalButton("Done", onDismiss)
             }
         }
     }

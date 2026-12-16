@@ -34,7 +34,9 @@ interface IInputService {
     // /dev/input/eventN, so they arrive as that real device. Caller adds EV_SYN.
     boolean writeEvdev(String deviceName, in int[] events) = 7;
 
-    // Watches the named controller for "hold R1 + D-pad up/down" and reports volume steps
-    // (repeating while held). A null listener stops watching.
-    void watchVolumeCombo(String deviceName, IVolumeListener listener) = 8;
+    // 8 was the volume shortcut with fixed buttons. Do not reuse the number.
+
+    // Watches the named controller for "hold [hold], then press [up] / [down]" (Btn names) and
+    // reports volume steps (repeating while held). A null listener stops watching.
+    void watchVolumeCombo(String deviceName, String hold, String up, String down, IVolumeListener listener) = 11;
 }

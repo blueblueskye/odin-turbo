@@ -3,6 +3,8 @@ package dev.ray.odinturbo.shizuku
 import android.os.SystemClock
 import android.util.Log
 import dev.ray.odinturbo.IVolumeListener
+import dev.ray.odinturbo.model.Btn
+import dev.ray.odinturbo.model.VolumeKeys
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -12,23 +14,26 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Runs inside [InputService] (shell uid). Reads the controller's evdev node and reports volume
- * steps while R1 is held and the D-pad is pushed up or down. R1 must go down first.
+ * steps while the hold button of [keys] is down and its up or down button is pressed. The hold
+ * button must go down first.
  *
- * It only listens: the game still receives R1 and the D-pad.
+ * It only listens: the game still receives these buttons.
  */
 internal class VolumeComboWatcher(
     private val findNode: () -> String?,
+    keys: VolumeKeys,
     private val listener: IVolumeListener,
 ) {
     private val timer = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopped = false
     @Volatile private var stream: FileInputStream? = null
-    private var r1Held = false
+    private val hold = Watched(keys.hold)
+    private val up = Watched(keys.up)
+    private val down = Watched(keys.down)
+    private val buttons = arrayOf(hold, up, down)
+    private var holdActive = false
+    private var active: Watched? = null // the button that is changing the volume now
     private var repeat: ScheduledFuture<*>? = null
-
-    // When we last wrote such a press ourselves (turbo/macro): those must not change the volume.
-    @Volatile private var ownR1At = 0L
-    @Volatile private var ownHatAt = 0L
 
     fun start() = Thread(::run, "volume-combo").start()
 
@@ -41,11 +46,8 @@ internal class VolumeComboWatcher(
 
     /** Call before writing (type, code, value) triples to the controller. */
     fun noteOwnWrite(events: IntArray) {
-        val now = SystemClock.uptimeMillis()
         for (i in events.indices step 3) {
-            if (events[i + 2] == 0) continue
-            if (events[i] == EV_KEY && events[i + 1] == BTN_R1) ownR1At = now
-            if (events[i] == EV_ABS && events[i + 1] == ABS_HAT0Y) ownHatAt = now
+            for (b in buttons) if (b.isDown(events[i], events[i + 1], events[i + 2]) == true) b.noteOwnPress()
         }
     }
 
@@ -56,8 +58,7 @@ internal class VolumeComboWatcher(
             } catch (t: Throwable) {
                 if (!stopped) Log.w(TAG, "volume combo reader: $t")
             }
-            r1Held = false
-            stopRepeat()
+            reset()
             if (!stopped) SystemClock.sleep(RETRY_MS) // controller gone (e.g. sleep): try again
         }
     }
@@ -88,18 +89,36 @@ internal class VolumeComboWatcher(
     private fun handle(type: Int, code: Int, value: Int) {
         if (type == EV_SYN && code == SYN_DROPPED) {
             // The kernel buffer overflowed, so a release may be lost: start clean.
-            r1Held = false
+            reset()
+            return
+        }
+        if (type != EV_KEY && type != EV_ABS) return
+        // Releases first: one hat event can let go of "up" and press "down" at the same time.
+        for (b in buttons) if (b.isDown(type, code, value) == false && b.release(type)) onRelease(b)
+        for (b in buttons) if (b.isDown(type, code, value) == true && b.press(type)) onPress(b)
+    }
+
+    private fun onPress(b: Watched) {
+        if (b.isOwnPress()) return
+        if (b === hold) {
+            holdActive = true
+        } else if (holdActive) {
             stopRepeat()
-        } else if (type == EV_KEY && code == BTN_R1) {
-            if (value == 1) r1Held = !isOwn(ownR1At)
-            if (value == 0) { r1Held = false; stopRepeat() }
-        } else if (type == EV_ABS && code == ABS_HAT0Y) {
-            stopRepeat()
-            if (value != 0 && r1Held && !isOwn(ownHatAt)) startRepeat(if (value < 0) 1 else -1)
+            active = b
+            startRepeat(if (b === up) 1 else -1)
         }
     }
 
-    private fun isOwn(writtenAt: Long) = SystemClock.uptimeMillis() - writtenAt < OWN_WRITE_MS
+    private fun onRelease(b: Watched) {
+        if (b === hold) { holdActive = false; stopRepeat() }
+        if (b === active) stopRepeat()
+    }
+
+    private fun reset() {
+        buttons.forEach { it.clear() }
+        holdActive = false
+        stopRepeat()
+    }
 
     private fun startRepeat(direction: Int) {
         step(direction)
@@ -109,6 +128,7 @@ internal class VolumeComboWatcher(
     private fun stopRepeat() {
         repeat?.cancel(false)
         repeat = null
+        active = null
     }
 
     private fun step(direction: Int) {
@@ -120,6 +140,52 @@ internal class VolumeComboWatcher(
         }
     }
 
+    /** One button of the shortcut, as it shows up in the controller's events. */
+    private class Watched(private val btn: Btn) {
+        // L2 / R2 can arrive as a key, as an analog axis or as both, so each is tracked on its own.
+        private var keyDown = false
+        private var axisDown = false
+        // When we last wrote this press ourselves (turbo/macro): those must not change the volume.
+        @Volatile private var ownPressAt = 0L
+
+        private val axis = when (btn) {
+            Btn.UP, Btn.DOWN -> ABS_HAT0Y
+            Btn.LEFT, Btn.RIGHT -> ABS_HAT0X
+            Btn.L2 -> ABS_BRAKE
+            Btn.R2 -> ABS_GAS
+            else -> -1
+        }
+
+        /** true = this event presses the button, false = it releases it, null = about something else. */
+        fun isDown(type: Int, code: Int, value: Int): Boolean? = when {
+            type == EV_KEY && code == btn.scanCode -> if (value == 2) null else value != 0 // 2 = auto-repeat
+            type == EV_ABS && code == axis -> when (btn) {
+                Btn.UP, Btn.LEFT -> value < 0
+                Btn.DOWN, Btn.RIGHT -> value > 0
+                else -> value > TRIGGER_HALF
+            }
+            else -> null
+        }
+
+        /** Returns true if the button was up before. */
+        fun press(type: Int): Boolean {
+            val was = keyDown || axisDown
+            if (type == EV_KEY) keyDown = true else axisDown = true
+            return !was
+        }
+
+        /** Returns true if the button was down before and is up now. */
+        fun release(type: Int): Boolean {
+            val was = keyDown || axisDown
+            if (type == EV_KEY) keyDown = false else axisDown = false
+            return was && !keyDown && !axisDown
+        }
+
+        fun clear() { keyDown = false; axisDown = false }
+        fun noteOwnPress() { ownPressAt = SystemClock.uptimeMillis() }
+        fun isOwnPress() = SystemClock.uptimeMillis() - ownPressAt < OWN_WRITE_MS
+    }
+
     private companion object {
         const val TAG = "OdinTurboInput"
         const val EVENT_SIZE = 24 // struct input_event on 64-bit
@@ -127,8 +193,11 @@ internal class VolumeComboWatcher(
         const val SYN_DROPPED = 3
         const val EV_KEY = 1
         const val EV_ABS = 3
-        const val BTN_R1 = 0x137
+        const val ABS_GAS = 0x09   // R2
+        const val ABS_BRAKE = 0x0a // L2
+        const val ABS_HAT0X = 0x10
         const val ABS_HAT0Y = 0x11
+        const val TRIGGER_HALF = 32767 / 2
         const val BATCH_MS = 8L
         const val OWN_WRITE_MS = 50L
         const val REPEAT_DELAY_MS = 400L

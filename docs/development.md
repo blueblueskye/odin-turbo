@@ -27,7 +27,7 @@ On Windows, `scripts\setup-sdk.ps1` installs the SDK packages this project uses 
 |---|---|
 | `TurboAccessibilityService` | Catches M1 (`KEYCODE_BUTTON_Z`) and M2 (`KEYCODE_BUTTON_C`) from the "Odin Controller". Other keys pass through. Switches profiles by the app in front. |
 | `InputService` (Shizuku, shell uid) | Writes input events to the controller's own `/dev/input/eventN`, so games see the real controller. Reads the same node to record macros. |
-| `VolumeComboWatcher` (same process) | Watches for R1 + D-pad up / down. It only listens. |
+| `VolumeComboWatcher` (same process) | Watches for the volume shortcut (default R1 + D-pad up / down). It only listens. |
 | `Engine`, `TurboRunner`, `MacroRunner` | Timing and playback. |
 | `ui/` | Jetpack Compose. The navigation rail is on the right. |
 

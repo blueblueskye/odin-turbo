@@ -203,6 +203,26 @@ data class InjectOptions(
     val dpadAsHat: Boolean = false,        // D-pad as AXIS_HAT motion instead of DPAD keys
 )
 
+/** Volume shortcut: hold [hold], then press [up] or [down]. Three different buttons, no sticks. */
+@Serializable
+data class VolumeKeys(
+    val hold: Btn = Btn.R1,
+    val up: Btn = Btn.UP,
+    val down: Btn = Btn.DOWN,
+) {
+    val label: String get() = "${hold.label} + ${up.label} / ${down.label}"
+
+    // A button that is already in use swaps places, so the three always stay different.
+    fun withHold(b: Btn) = VolumeKeys(b, if (up == b) hold else up, if (down == b) hold else down)
+    fun withUp(b: Btn) = VolumeKeys(if (hold == b) up else hold, b, if (down == b) up else down)
+    fun withDown(b: Btn) = VolumeKeys(if (hold == b) down else hold, if (up == b) down else up, b)
+
+    companion object {
+        val choices = listOf(Btn.A, Btn.B, Btn.X, Btn.Y, Btn.L1, Btn.R1, Btn.L2, Btn.R2, Btn.L3, Btn.R3,
+            Btn.START, Btn.SELECT) + Btn.dpad
+    }
+}
+
 @Serializable
 data class AppConfig(
     val masterEnabled: Boolean = true,
@@ -210,7 +230,8 @@ data class AppConfig(
     val showPill: Boolean = true,
     val showToast: Boolean = true,
     val showEdgePanel: Boolean = false, // user prefers no floating handle; can be enabled in Settings
-    val volumeCombo: Boolean = true,    // hold R1 + D-pad up/down = media volume
+    val volumeCombo: Boolean = true,    // the shortcut in [volumeKeys] changes the media volume
+    val volumeKeys: VolumeKeys = VolumeKeys(),
     val activeProfileId: String = DEFAULT_PROFILE_ID,
     val profiles: List<Profile> = listOf(Profile(DEFAULT_PROFILE_ID, "Default (all games)")),
     val inject: InjectOptions = InjectOptions(),
