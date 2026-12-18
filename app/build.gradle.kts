@@ -17,8 +17,8 @@ android {
         applicationId = "dev.ray.odinturbo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.3.0"
+        versionCode = 8
+        versionName = "0.4.0"
     }
 
     // Filled in by scripts/build-release.ps1. Without it, release builds are left unsigned.

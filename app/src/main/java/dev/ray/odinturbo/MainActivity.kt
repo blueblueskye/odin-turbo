@@ -9,7 +9,7 @@ import dev.ray.odinturbo.engine.Injector
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dev.ray.odinturbo.engine.InputLog
-import dev.ray.odinturbo.engine.VolumeCombo
+import dev.ray.odinturbo.engine.Shortcuts
 import dev.ray.odinturbo.model.ConfigStore
 import dev.ray.odinturbo.shizuku.ShizukuBridge
 import dev.ray.odinturbo.ui.AppRoot
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ConfigStore.init(applicationContext)
         ShizukuBridge.init()
-        VolumeCombo.init(applicationContext)
+        Shortcuts.init(applicationContext)
         val cream = 0xFFFFF4DE.toInt()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(cream, cream),

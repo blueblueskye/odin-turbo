@@ -31,6 +31,7 @@ import dev.ray.odinturbo.engine.Injector
 import dev.ray.odinturbo.model.AppConfig
 import dev.ray.odinturbo.model.Btn
 import dev.ray.odinturbo.model.ConfigStore
+import dev.ray.odinturbo.model.ShotKeys
 import dev.ray.odinturbo.model.VolumeKeys
 import dev.ray.odinturbo.shizuku.ShizukuBridge
 import dev.ray.odinturbo.ui.Status
@@ -53,9 +54,13 @@ fun SettingsScreen() {
     val cfg by ConfigStore.config.collectAsState()
     val health = rememberHealth()
     var editVolumeKeys by remember { mutableStateOf(false) }
+    var editShotKeys by remember { mutableStateOf(false) }
 
     if (editVolumeKeys) {
         VolumeKeysDialog(cfg.volumeKeys, { editVolumeKeys = false }) { keys -> ConfigStore.update { it.copy(volumeKeys = keys) } }
+    }
+    if (editShotKeys) {
+        ShotKeysDialog(cfg.shotKeys, cfg.volumeKeys.takeIf { cfg.volumeCombo }, { editShotKeys = false }) { keys -> ConfigStore.update { it.copy(shotKeys = keys) } }
     }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
@@ -65,7 +70,7 @@ fun SettingsScreen() {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BrutalCard(Modifier.fillMaxWidth()) {
                     SectionTitle("General")
-                    Toggle("Service on", "Master switch for M1/M2 and the volume shortcut", cfg.masterEnabled) { on ->
+                    Toggle("Service on", "Master switch for M1/M2 and the button shortcuts", cfg.masterEnabled) { on ->
                         if (!on) Engine.stopAll(); ConfigStore.update { it.copy(masterEnabled = on) }
                     }
                     Toggle("Volume shortcut", "Hold ${cfg.volumeKeys.hold.label}, then ${cfg.volumeKeys.up.label} / ${cfg.volumeKeys.down.label}. The game still sees these buttons", cfg.volumeCombo) { on ->
@@ -73,6 +78,17 @@ fun SettingsScreen() {
                     }
                     if (cfg.volumeCombo) {
                         BrutalButton("Change volume buttons", { editVolumeKeys = true }, fill = Brutal.Card, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Toggle("Screenshot shortcut", "Hold ${cfg.shotKeys.hold.label}, then press ${cfg.shotKeys.press.label}. The game still sees these buttons", cfg.screenshotCombo) { on ->
+                        ConfigStore.update { it.copy(screenshotCombo = on) }
+                    }
+                    if (cfg.screenshotCombo) {
+                        BrutalButton("Change screenshot buttons", { editShotKeys = true }, fill = Brutal.Card, modifier = Modifier.fillMaxWidth())
+                        if (clashes(cfg.shotKeys, cfg.volumeKeys.takeIf { cfg.volumeCombo })) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(CLASH_TEXT, style = BrutalType.Small.copy(color = Brutal.Red))
+                        }
                         Spacer(Modifier.height(6.dp))
                     }
                     Toggle("Auto-switch profiles", "Follow the app in front", cfg.autoSwitch) { on -> ConfigStore.update { it.copy(autoSwitch = on) } }
@@ -178,6 +194,60 @@ private fun VolumeKeysDialog(keys: VolumeKeys, onDismiss: () -> Unit, onChange: 
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BrutalButton("Back to ${VolumeKeys().label}", { onChange(VolumeKeys()) }, fill = Brutal.Card, enabled = keys != VolumeKeys())
+                Grow()
+                BrutalButton("Done", onDismiss)
+            }
+        }
+    }
+}
+
+private enum class ShotPart { HOLD, PRESS }
+
+private const val CLASH_TEXT = "Same as a volume button: that press will also change the volume."
+
+/** True if the screenshot shortcut is also a volume step (same hold button, press is up or down). */
+private fun clashes(shot: ShotKeys, volume: VolumeKeys?) =
+    volume != null && shot.hold == volume.hold && (shot.press == volume.up || shot.press == volume.down)
+
+/** Picks the two buttons of the screenshot shortcut. Every tap is saved at once. */
+@Composable
+private fun ShotKeysDialog(keys: ShotKeys, volume: VolumeKeys?, onDismiss: () -> Unit, onChange: (ShotKeys) -> Unit) {
+    var part by remember { mutableStateOf(ShotPart.HOLD) }
+    val selected = if (part == ShotPart.HOLD) keys.hold else keys.press
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BrutalCard(Modifier.width(560.dp).gamepadEntry(), contentPadding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Screenshot buttons", style = BrutalType.Title)
+                Spacer(Modifier.width(12.dp))
+                BrutalChip(keys.label, fill = Brutal.Orange)
+            }
+            Spacer(Modifier.height(10.dp))
+            Segmented(
+                listOf(
+                    ShotPart.HOLD to "Hold: ${keys.hold.label}",
+                    ShotPart.PRESS to "Press: ${keys.press.label}",
+                ),
+                part, { part = it },
+            )
+            Spacer(Modifier.height(12.dp))
+            VolumeKeys.choices.chunked(8).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { b ->
+                        ButtonGlyph(b.label, b == selected, size = 48.dp, round = b.ordinal <= Btn.Y.ordinal, onClick = {
+                            onChange(if (part == ShotPart.HOLD) keys.withHold(b) else keys.withPress(b))
+                        })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Text("Hold ${keys.hold.label} first, then press ${keys.press.label}. Picking the other button swaps the two.", style = BrutalType.Small)
+            if (clashes(keys, volume)) {
+                Spacer(Modifier.height(4.dp))
+                Text(CLASH_TEXT, style = BrutalType.Small.copy(color = Brutal.Red))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrutalButton("Back to ${ShotKeys().label}", { onChange(ShotKeys()) }, fill = Brutal.Card, enabled = keys != ShotKeys())
                 Grow()
                 BrutalButton("Done", onDismiss)
             }

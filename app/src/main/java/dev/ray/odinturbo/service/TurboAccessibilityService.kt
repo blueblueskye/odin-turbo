@@ -5,13 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import dev.ray.odinturbo.engine.Engine
 import dev.ray.odinturbo.engine.InputLog
 import dev.ray.odinturbo.engine.Injector
-import dev.ray.odinturbo.engine.VolumeCombo
+import dev.ray.odinturbo.engine.Shortcuts
 import dev.ray.odinturbo.model.ConfigStore
 import dev.ray.odinturbo.model.Slot
 import dev.ray.odinturbo.shizuku.ShizukuBridge
@@ -33,7 +35,7 @@ class TurboAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             val on = intent.action == Intent.ACTION_SCREEN_ON
             if (!on) Engine.stopAll()
-            VolumeCombo.screenOn.value = on
+            Shortcuts.screenOn.value = on
         }
     }
     private var receiverRegistered = false
@@ -42,7 +44,7 @@ class TurboAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         ConfigStore.init(applicationContext)
         ShizukuBridge.init()
-        VolumeCombo.init(applicationContext)
+        Shortcuts.init(applicationContext)
         ShizukuBridge.bindIfPossible()
         Injector.forgetDevice()
         overlay = OverlayController(this).also { it.start() }
@@ -50,7 +52,8 @@ class TurboAccessibilityService : AccessibilityService() {
             registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
             receiverRegistered = true
         }
-        VolumeCombo.screenOn.value = getSystemService(PowerManager::class.java).isInteractive
+        Shortcuts.screenOn.value = getSystemService(PowerManager::class.java).isInteractive
+        instance = this
         _connected.value = true
     }
 
@@ -94,14 +97,25 @@ class TurboAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         Engine.stopAll()
         if (receiverRegistered) { unregisterReceiver(screenReceiver); receiverRegistered = false }
-        VolumeCombo.screenOn.value = true // nobody updates it any more
+        Shortcuts.screenOn.value = true // nobody updates it any more
         overlay?.stop()
         overlay = null
+        if (instance === this) instance = null
         _connected.value = false
         super.onDestroy()
     }
 
     companion object {
+        @Volatile private var instance: TurboAccessibilityService? = null
+        private val main = Handler(Looper.getMainLooper())
+
+        /** The system screenshot (with its preview), as if the power + volume down keys were pressed. */
+        fun takeScreenshot(): Boolean {
+            val service = instance ?: return false
+            main.post { service.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }
+            return true
+        }
+
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected.asStateFlow()
 

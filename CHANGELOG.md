@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Screenshot shortcut: hold one button, then press another (default Select + R1). Off until you turn it on in Settings
+
 ## 0.3.0
 
 - Volume shortcut: choose which button to hold and which buttons turn the volume up and down

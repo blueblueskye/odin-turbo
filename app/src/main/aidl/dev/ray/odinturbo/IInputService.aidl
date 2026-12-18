@@ -1,7 +1,7 @@
 package dev.ray.odinturbo;
 
 import dev.ray.odinturbo.IRawListener;
-import dev.ray.odinturbo.IVolumeListener;
+import dev.ray.odinturbo.IShortcutListener;
 
 // Shizuku UserService, runs as the shell uid.
 interface IInputService {
@@ -36,7 +36,11 @@ interface IInputService {
 
     // 8 was the volume shortcut with fixed buttons. Do not reuse the number.
 
-    // Watches the named controller for "hold [hold], then press [up] / [down]" (Btn names) and
-    // reports volume steps (repeating while held). A null listener stops watching.
-    void watchVolumeCombo(String deviceName, String hold, String up, String down, IVolumeListener listener) = 11;
+    // 11 was the volume shortcut alone. Do not reuse the number.
+
+    // Watches the named controller for the button shortcuts (Btn names):
+    // volume = [hold, up, down], reports volume steps (repeating while held);
+    // shot = [hold, press], reports one screenshot per press.
+    // A null array turns that shortcut off; a null listener stops watching.
+    void watchShortcuts(String deviceName, in String[] volume, in String[] shot, IShortcutListener listener) = 12;
 }

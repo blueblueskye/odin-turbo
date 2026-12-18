@@ -2,8 +2,9 @@ package dev.ray.odinturbo.shizuku
 
 import android.os.SystemClock
 import android.util.Log
-import dev.ray.odinturbo.IVolumeListener
+import dev.ray.odinturbo.IShortcutListener
 import dev.ray.odinturbo.model.Btn
+import dev.ray.odinturbo.model.ShotKeys
 import dev.ray.odinturbo.model.VolumeKeys
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -13,29 +14,33 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs inside [InputService] (shell uid). Reads the controller's evdev node and reports volume
- * steps while the hold button of [keys] is down and its up or down button is pressed. The hold
- * button must go down first.
+ * Runs inside [InputService] (shell uid). Reads the controller's evdev node and reports two
+ * shortcuts, each "hold one button first, then press another":
+ * - volume ([volume]): steps while the hold button is down and up or down is pressed (repeats);
+ * - screenshot ([shot]): one screenshot per press.
+ * A null set of keys turns that shortcut off.
  *
  * It only listens: the game still receives these buttons.
  */
-internal class VolumeComboWatcher(
+internal class ShortcutWatcher(
     private val findNode: () -> String?,
-    keys: VolumeKeys,
-    private val listener: IVolumeListener,
+    private val volume: VolumeKeys?,
+    private val shot: ShotKeys?,
+    private val listener: IShortcutListener,
 ) {
     private val timer = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopped = false
     @Volatile private var stream: FileInputStream? = null
-    private val hold = Watched(keys.hold)
-    private val up = Watched(keys.up)
-    private val down = Watched(keys.down)
-    private val buttons = arrayOf(hold, up, down)
-    private var holdActive = false
-    private var active: Watched? = null // the button that is changing the volume now
+    // One entry per button: a button may belong to both shortcuts (e.g. the same hold button).
+    private val buttons: Map<Btn, Watched> =
+        (listOfNotNull(volume?.hold, volume?.up, volume?.down, shot?.hold, shot?.press)).distinct().associateWith { Watched(it) }
+    private var volumeHold = false
+    private var shotHold = false
+    private var active: Btn? = null // the button that is changing the volume now
     private var repeat: ScheduledFuture<*>? = null
+    private var lastShotAt = 0L
 
-    fun start() = Thread(::run, "volume-combo").start()
+    fun start() = Thread(::run, "shortcuts").start()
 
     fun stop() {
         stopped = true
@@ -47,7 +52,7 @@ internal class VolumeComboWatcher(
     /** Call before writing (type, code, value) triples to the controller. */
     fun noteOwnWrite(events: IntArray) {
         for (i in events.indices step 3) {
-            for (b in buttons) if (b.isDown(events[i], events[i + 1], events[i + 2]) == true) b.noteOwnPress()
+            for (b in buttons.values) if (b.isDown(events[i], events[i + 1], events[i + 2]) == true) b.noteOwnPress()
         }
     }
 
@@ -56,7 +61,7 @@ internal class VolumeComboWatcher(
             try {
                 findNode()?.let { readLoop(it) }
             } catch (t: Throwable) {
-                if (!stopped) Log.w(TAG, "volume combo reader: $t")
+                if (!stopped) Log.w(TAG, "shortcut reader: $t")
             }
             reset()
             if (!stopped) SystemClock.sleep(RETRY_MS) // controller gone (e.g. sleep): try again
@@ -94,29 +99,37 @@ internal class VolumeComboWatcher(
         }
         if (type != EV_KEY && type != EV_ABS) return
         // Releases first: one hat event can let go of "up" and press "down" at the same time.
-        for (b in buttons) if (b.isDown(type, code, value) == false && b.release(type)) onRelease(b)
-        for (b in buttons) if (b.isDown(type, code, value) == true && b.press(type)) onPress(b)
+        for (b in buttons.values) if (b.isDown(type, code, value) == false && b.release(type)) onRelease(b.btn)
+        for (b in buttons.values) if (b.isDown(type, code, value) == true && b.press(type)) onPress(b)
     }
 
-    private fun onPress(b: Watched) {
-        if (b.isOwnPress()) return
-        if (b === hold) {
-            holdActive = true
-        } else if (holdActive) {
+    private fun onPress(w: Watched) {
+        if (w.isOwnPress()) return
+        val b = w.btn
+        // Checked before the hold flags change, so a button that is both a hold button and the
+        // other button of a shortcut only counts as the other button when its hold is down.
+        val volumeStep = volume != null && volumeHold && (b == volume.up || b == volume.down)
+        val takeShot = shot != null && shotHold && b == shot.press
+        if (volume != null && b == volume.hold) volumeHold = true
+        if (shot != null && b == shot.hold) shotHold = true
+        if (volumeStep) {
             stopRepeat()
             active = b
-            startRepeat(if (b === up) 1 else -1)
+            startRepeat(if (b == volume?.up) 1 else -1)
         }
+        if (takeShot) screenshot()
     }
 
-    private fun onRelease(b: Watched) {
-        if (b === hold) { holdActive = false; stopRepeat() }
-        if (b === active) stopRepeat()
+    private fun onRelease(b: Btn) {
+        if (volume != null && b == volume.hold) { volumeHold = false; stopRepeat() }
+        if (shot != null && b == shot.hold) shotHold = false
+        if (b == active) stopRepeat()
     }
 
     private fun reset() {
-        buttons.forEach { it.clear() }
-        holdActive = false
+        buttons.values.forEach { it.clear() }
+        volumeHold = false
+        shotHold = false
         stopRepeat()
     }
 
@@ -131,21 +144,30 @@ internal class VolumeComboWatcher(
         active = null
     }
 
-    private fun step(direction: Int) {
+    private fun step(direction: Int) = call { listener.onVolumeStep(direction) }
+
+    private fun screenshot() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastShotAt < SHOT_GAP_MS) return // the system needs a moment per screenshot
+        lastShotAt = now
+        call { listener.onScreenshot() }
+    }
+
+    private fun call(block: () -> Unit) {
         try {
-            listener.onVolumeStep(direction)
+            block()
         } catch (t: Throwable) {
-            Log.w(TAG, "volume listener gone: $t")
+            Log.w(TAG, "shortcut listener gone: $t")
             stop()
         }
     }
 
     /** One button of the shortcut, as it shows up in the controller's events. */
-    private class Watched(private val btn: Btn) {
+    private class Watched(val btn: Btn) {
         // L2 / R2 can arrive as a key, as an analog axis or as both, so each is tracked on its own.
         private var keyDown = false
         private var axisDown = false
-        // When we last wrote this press ourselves (turbo/macro): those must not change the volume.
+        // When we last wrote this press ourselves (turbo/macro): those must not trigger a shortcut.
         @Volatile private var ownPressAt = 0L
 
         private val axis = when (btn) {
@@ -202,6 +224,7 @@ internal class VolumeComboWatcher(
         const val OWN_WRITE_MS = 50L
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_MS = 120L
+        const val SHOT_GAP_MS = 1_000L
         const val RETRY_MS = 2_000L
     }
 }

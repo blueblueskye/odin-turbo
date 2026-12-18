@@ -8,8 +8,9 @@ import android.view.MotionEvent
 import dev.ray.odinturbo.BuildConfig
 import dev.ray.odinturbo.IInputService
 import dev.ray.odinturbo.IRawListener
-import dev.ray.odinturbo.IVolumeListener
+import dev.ray.odinturbo.IShortcutListener
 import dev.ray.odinturbo.model.Btn
+import dev.ray.odinturbo.model.ShotKeys
 import dev.ray.odinturbo.model.VolumeKeys
 import dev.ray.odinturbo.service.TurboAccessibilityService
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -172,15 +173,17 @@ class InputService() : IInputService.Stub() {
         rawStream = null
     }
 
-    // ---- volume shortcut ----------------------------------------------------------------
+    // ---- button shortcuts (volume, screenshot) --------------------------------------------
 
-    @Volatile private var volumeWatcher: VolumeComboWatcher? = null
+    @Volatile private var shortcutWatcher: ShortcutWatcher? = null
 
     @Synchronized
-    override fun watchVolumeCombo(deviceName: String, hold: String, up: String, down: String, listener: IVolumeListener?) {
-        volumeWatcher?.stop()
-        volumeWatcher = listener?.let { l ->
-            VolumeComboWatcher({ findEventNode(deviceName) }, VolumeKeys(Btn.valueOf(hold), Btn.valueOf(up), Btn.valueOf(down)), l).also { it.start() }
+    override fun watchShortcuts(deviceName: String, volume: Array<String>?, shot: Array<String>?, listener: IShortcutListener?) {
+        shortcutWatcher?.stop()
+        val volumeKeys = volume?.takeIf { it.size == 3 }?.let { VolumeKeys(Btn.valueOf(it[0]), Btn.valueOf(it[1]), Btn.valueOf(it[2])) }
+        val shotKeys = shot?.takeIf { it.size == 2 }?.let { ShotKeys(Btn.valueOf(it[0]), Btn.valueOf(it[1])) }
+        shortcutWatcher = listener?.takeIf { volumeKeys != null || shotKeys != null }?.let { l ->
+            ShortcutWatcher({ findEventNode(deviceName) }, volumeKeys, shotKeys, l).also { it.start() }
         }
     }
 
@@ -208,7 +211,7 @@ class InputService() : IInputService.Stub() {
                     bb.putShort(events[i * 3 + 1].toShort())
                     bb.putInt(events[i * 3 + 2])
                 }
-                volumeWatcher?.noteOwnWrite(events)
+                shortcutWatcher?.noteOwnWrite(events)
                 writeStream!!.write(bb.array())
                 return true
             } catch (t: Throwable) {

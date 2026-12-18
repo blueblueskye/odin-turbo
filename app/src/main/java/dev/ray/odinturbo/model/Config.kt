@@ -223,6 +223,19 @@ data class VolumeKeys(
     }
 }
 
+/** Screenshot shortcut: hold [hold], then press [press]. Two different buttons, no sticks. */
+@Serializable
+data class ShotKeys(
+    val hold: Btn = Btn.SELECT,
+    val press: Btn = Btn.R1,
+) {
+    val label: String get() = "${hold.label} + ${press.label}"
+
+    // Picking the other button swaps the two, so they always stay different.
+    fun withHold(b: Btn) = ShotKeys(b, if (press == b) hold else press)
+    fun withPress(b: Btn) = ShotKeys(if (hold == b) press else hold, b)
+}
+
 @Serializable
 data class AppConfig(
     val masterEnabled: Boolean = true,
@@ -232,6 +245,8 @@ data class AppConfig(
     val showEdgePanel: Boolean = false, // user prefers no floating handle; can be enabled in Settings
     val volumeCombo: Boolean = true,    // the shortcut in [volumeKeys] changes the media volume
     val volumeKeys: VolumeKeys = VolumeKeys(),
+    val screenshotCombo: Boolean = false, // the shortcut in [shotKeys] takes a screenshot
+    val shotKeys: ShotKeys = ShotKeys(),
     val activeProfileId: String = DEFAULT_PROFILE_ID,
     val profiles: List<Profile> = listOf(Profile(DEFAULT_PROFILE_ID, "Default (all games)")),
     val inject: InjectOptions = InjectOptions(),
